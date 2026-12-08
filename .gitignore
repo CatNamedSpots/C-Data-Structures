@@ -1,0 +1,78 @@
+
+# Compiled object files
+*.o
+*.obj
+*.a
+*.so
+*.so.*
+*.dylib
+*.dll
+*.lib
+*.exe
+*.out
+
+# Executables
+/bin/
+/build/
+/dist/
+
+# Debug symbols and profiling
+*.dSYM/
+*.pdb
+*.ilk
+*.prof
+*.gcda
+*.gcno
+*.gcov
+core
+core.*
+
+# CMake
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile.generated
+compile_commands.json
+CTestTestfile.cmake
+
+# Autotools
+autom4te.cache/
+config.log
+config.status
+configure
+libtool
+aclocal.m4
+Makefile.in
+
+# IDEs and editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Testing and coverage
+coverage/
+test-results/
+*.gcov
+*.info
+
+# Temporary files
+*.tmp
+*.temp
+*.log
+*.bak
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Package manager / dependency output
+vendor/
+
+# OS generated files
+Thumbs.db
+
