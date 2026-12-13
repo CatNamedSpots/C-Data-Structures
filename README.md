@@ -73,6 +73,22 @@ Before contributing, please read the style guide and relevant design documentati
 
 The project is intended to evolve gradually through collaboration, experimentation and continuous improvement.
 
+## AI-Assisted Development
+
+AI is part of the future of software development, and its use is encouraged when it supports learning and improves the quality of our work.
+
+This is a learning project. Writing code is often the easier part; understanding the problem, designing a solution, evaluating trade-offs and proving correctness are the real challenges.
+
+When using AI:
+
+- Use it to learn, explore alternatives, review code and understand unfamiliar concepts rather than outsourcing entire implementations.
+- Understand and be able to explain any code you contribute.
+- Include reasoning behind significant design and implementation decisions in your pull requests.
+- Provide meaningful tests covering expected behaviour, edge cases and failure conditions. Include benchmarks when making performance claims.
+- Review and verify generated code yourself. You remain responsible for its correctness, safety and maintainability.
+
+AI is a tool to support engineering and learning, not a replacement for either.
+
 ## License
 
 C-Data-Structures is free and open-source software licensed under the [MIT License](LICENSE).
