@@ -1,0 +1,80 @@
+<p align="center">
+    <img src="assets/logo.svg" width="180" alt="CDS Logo">
+</p>
+
+<h1 align="center">C-Data-Structures</h1>
+
+<p align="center">
+    A modular C library for data structures, algorithms and memory management.
+</p>
+
+<p align="center">
+    Open Source · Community Driven · Built in C
+</p>
+
+---
+
+## About
+
+C-Data-Structures (CDS) is a collaborative, open-source C library developed by university students with an interest in systems programming, algorithms and software engineering.
+
+The project aims to provide efficient, reusable and practical implementations suitable for both educational purposes and real-world applications.
+
+CDS will always remain free and open-source software (FOSS).
+
+## Project Goals
+
+- Provide efficient and generic data structures.
+- Implement reusable algorithms.
+- Develop flexible memory management systems.
+- Maintain a consistent and intuitive public API.
+- Remain portable with no external runtime dependencies.
+- Encourage collaborative learning and development.
+
+## Features
+
+The project is currently in early development.
+
+| Component | Planned functionality |
+|---|---|
+| Core | Error handling, common types and utilities |
+| Memory | Allocator interfaces, heap, arena and pool allocators |
+| Storage | Buffers, fixed arrays and memory views |
+| Data Structures | Vectors, lists, trees, hash maps, graphs and more |
+| Algorithms | Sorting, searching and graph algorithms |
+| Testing | Unit testing and memory safety validation |
+| Benchmarking | Performance and memory usage analysis |
+
+## Building
+
+### Requirements
+
+- C17-compatible compiler
+- CMake
+- Ninja
+
+### Compilation
+
+```bash
+cmake -S . -B build -G Ninja
+cmake --build build
+```
+
+## Documentation
+
+- [Style Guide](docs/STYLE_GUIDE.md)
+- [Core Design](docs/design/core.md)
+
+## Contributing
+
+Contributions are welcome.
+
+Before contributing, please read the style guide and relevant design documentation. New features and improvements should be discussed through GitHub Issues.
+
+The project is intended to evolve gradually through collaboration, experimentation and continuous improvement.
+
+## License
+
+C-Data-Structures is free and open-source software licensed under the [MIT License](LICENSE).
+
+Anyone is free to use, modify and distribute this library for personal, educational or commercial purposes, subject to the terms of the licence.
