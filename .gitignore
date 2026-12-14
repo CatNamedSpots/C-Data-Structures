@@ -14,6 +14,10 @@
 # Executables
 /bin/
 /build/
+/build-local/
+/build-docker/
+/compile_commands.json
+/.cache/
 /dist/
 
 # Debug symbols and profiling
@@ -75,4 +79,3 @@ vendor/
 
 # OS generated files
 Thumbs.db
-
