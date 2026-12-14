@@ -60,10 +60,55 @@ cmake -S . -B build -G Ninja
 cmake --build build
 ```
 
+## Testing
+
+Testing is an essential part of CDS development. Contributions introducing new functionality, modifying existing behaviour or resolving bugs should include appropriate tests.
+
+CDS uses Unity for unit testing and CTest for test execution and integration.
+
+### Test Requirements
+
+Where applicable, tests should cover:
+
+- **Expected behaviour:** Verify that operations produce the correct results under normal conditions.
+- **Edge cases:** Test empty structures, zero values, boundary indices, maximum representable values and other relevant limits.
+- **Invalid arguments:** Verify that invalid inputs are handled according to the documented API contract.
+- **Failure conditions:** Test allocation failures, arithmetic overflow and other recoverable errors.
+- **State integrity:** Verify that failed operations preserve valid state and satisfy documented failure guarantees.
+- **Memory safety:** Check for memory leaks, out-of-bounds accesses, use-after-free and other invalid memory operations.
+- **Regression prevention:** Include tests that reproduce fixed bugs and prevent them from being reintroduced.
+
+### Test Quality
+
+A valid test should:
+
+- Have a descriptive name that clearly identifies the behaviour being tested.
+- Verify observable behaviour using meaningful assertions.
+- Be deterministic, repeatable and independent of other tests.
+- Follow the project style guide and testing conventions.
+- Properly release any resources it allocates.
+- Test documented behaviour rather than relying on undocumented implementation details.
+
+Tests should be proportionate to the complexity and risks of the functionality being tested. High test coverage alone does not guarantee correctness.
+
+### Running Tests
+
+After building the project, run the registered tests using:
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+All existing and newly introduced tests must pass before a contribution is considered ready for merging.
+
+AddressSanitizer (ASan) and UndefinedBehaviorSanitizer (UBSan) should be used where supported to identify memory safety issues and undefined behaviour.
+
+Performance benchmarks should be maintained separately from correctness tests. Performance claims should be supported by reproducible benchmarks using comparable workloads and build configurations.
+
 ## Documentation
 
 - [Style Guide](docs/STYLE_GUIDE.md)
-- [Core Design](docs/design/core.md)
+- [Core Design](docs/core.md)
 
 ## Contributing
 
