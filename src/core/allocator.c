@@ -73,9 +73,8 @@ cds_alloc_result_t cds_allocator_alloc_aligned(
     const cds_allocator_t *allocator, cds_size_t size, cds_size_t alignment
 )
 {
-    if (!allocator_is_valid(allocator) || size == 0 ||
-        !alignment_is_valid(alignment)) {
-        return (cds_alloc_result_t){CDS_ERROR_INVALID_ARGUMENT, NULL};
+    if (!allocator_is_valid(allocator) || size == 0 || !alignment_is_valid(alignment)) {
+        return (cds_alloc_result_t) { CDS_ERROR_INVALID_ARGUMENT, NULL};
     }
 
     return allocator->alloc(allocator->context, size, alignment);

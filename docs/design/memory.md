@@ -395,7 +395,7 @@ The examples assume the proposed public headers and signatures have been impleme
 ```c
 #include <stddef.h>
 #include <stdbool.h>
-#include <cds/allocator.h>
+#include <allocator.h>
 #include <cds/arena.h>
 
 cds_status_t example(void)
