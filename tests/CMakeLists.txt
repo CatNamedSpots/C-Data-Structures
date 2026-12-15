@@ -33,7 +33,7 @@ cds_add_test(test_allocator memory/test_allocator.c memory)
 cds_add_test(test_arena memory/test_arena.c memory)
 
 # Substitute the backing allocator in a separate arena object for failure tests.
-add_library(cds_test_arena OBJECT ../src/memory/arena.c)
+add_library(cds_test_arena OBJECT ../src/core/memory/arena.c)
 target_link_libraries(cds_test_arena PRIVATE cds)
 target_compile_definitions(cds_test_arena PRIVATE
     cds_allocator_default=cds_test_arena_backing_allocator

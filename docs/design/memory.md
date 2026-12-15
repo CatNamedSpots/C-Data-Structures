@@ -50,7 +50,7 @@ The arena obtains its management structure, block descriptors and backing memory
 include/cds/
     allocator.h
     arena.h
-src/memory/
+src/core/memory/
     allocator.c
     heap.c
     arena.c

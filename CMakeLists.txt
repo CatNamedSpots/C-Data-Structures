@@ -32,7 +32,7 @@ endif()
 add_library(cds STATIC
     src/core/status.c
     src/core/allocator.c
-    src/memory/arena.c
+    src/core/memory/arena.c
 )
 
 add_library(cds::cds ALIAS cds)
