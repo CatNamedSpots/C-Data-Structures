@@ -60,6 +60,19 @@ cmake -S . -B build -G Ninja
 cmake --build build
 ```
 
+## Allocator examples
+
+- [Default heap](examples/heap_allocator.c) demonstrates zero-initialised allocation, resizing and freeing.
+- [Growing arena](examples/arena_allocator.c) shows pointer stability during growth and reuse after reset.
+- [Custom allocator](examples/custom_allocator.c) wraps the heap with callbacks that count live allocations.
+
+After building CDS, compile and run any of the examples from the repository root.
+
+```bash
+cc -std=c17 -Iinclude examples/heap_allocator.c build/libcds.a -o build/heap_allocator
+./build/heap_allocator
+```
+
 ## Testing
 
 Contributions introducing new functionality, modifying existing behaviour or resolving bugs should include appropriate new tests for the features.
