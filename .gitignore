@@ -30,6 +30,7 @@
 *.gcov
 core
 core.*
+!/src/core/
 
 # CMake
 cmake-build-*/

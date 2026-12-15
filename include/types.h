@@ -1,5 +1,5 @@
-#ifndef CDS_STATUS_H
-#define CDS_STATUS_H
+#ifndef CDS_TYPES_H
+#define CDS_TYPES_H
 
 #include <stddef.h>
 #include <stdint.h>

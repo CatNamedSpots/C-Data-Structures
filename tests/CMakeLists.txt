@@ -1,3 +1,13 @@
+include(FetchContent)
+
+FetchContent_Declare(
+    unity
+    GIT_REPOSITORY https://github.com/ThrowTheSwitch/Unity.git
+    GIT_TAG v2.6.1
+)
+
+FetchContent_MakeAvailable(unity)
+
 function(cds_add_test name source category)
     add_executable(${name} ${source})
 
@@ -18,3 +28,5 @@ function(cds_add_test name source category)
 endfunction()
 
 cds_add_test(test_status core/test_status.c core)
+
+cds_add_test(test_allocator memory/test_allocator.c memory)
