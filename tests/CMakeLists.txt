@@ -40,3 +40,11 @@ target_compile_definitions(cds_test_arena PRIVATE
 )
 cds_add_test(test_arena_failures memory/test_arena_failures.c memory)
 target_sources(test_arena_failures PRIVATE $<TARGET_OBJECTS:cds_test_arena>)
+
+# GNU-compatible Linux linkers can inject failures into the real heap backend.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    cds_add_test(test_heap_failures memory/test_heap_failures.c memory)
+    target_link_options(test_heap_failures PRIVATE "LINKER:--wrap=malloc,--wrap=realloc")
+endif()
+
+cds_add_test(test_allocator_sequences memory/test_allocator_sequences.c memory)

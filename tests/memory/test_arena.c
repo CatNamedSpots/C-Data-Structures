@@ -149,6 +149,41 @@ static void test_resize_and_logical_free(void)
     TEST_ASSERT_EQUAL_INT(CDS_OK, cds_arena_destroy(arena));
 }
 
+static void test_growth_resize_preserves_alignment_and_arena_isolation(void)
+{
+    size_t alignment = _Alignof(max_align_t);
+    const cds_arena_config_t config = {.capacity = alignment, .auto_grow = true};
+    cds_arena_result_t first = cds_arena_create(&config);
+    TEST_ASSERT_EQUAL_INT(CDS_OK, first.status);
+    cds_arena_result_t second = cds_arena_create(&config);
+    TEST_ASSERT_EQUAL_INT(CDS_OK, second.status);
+
+    const cds_allocator_t *source = cds_arena_get_allocator(first.ptr);
+    const cds_allocator_t *other = cds_arena_get_allocator(second.ptr);
+    TEST_ASSERT_EQUAL_PTR(first.ptr, source->context);
+    TEST_ASSERT_EQUAL_PTR(second.ptr, other->context);
+    cds_alloc_result_t original = cds_allocator_alloc(source, alignment);
+    TEST_ASSERT_EQUAL_INT(CDS_OK, original.status);
+    cds_alloc_result_t independent = cds_allocator_alloc(other, alignment);
+    TEST_ASSERT_EQUAL_INT(CDS_OK, independent.status);
+    memset(original.ptr, 0x5a, alignment);
+    memset(independent.ptr, 0xa5, alignment);
+
+    cds_alloc_result_t moved = cds_allocator_realloc_aligned(
+        source, original.ptr, alignment, alignment + 1, alignment
+    );
+    TEST_ASSERT_EQUAL_INT(CDS_OK, moved.status);
+    TEST_ASSERT_NOT_NULL(moved.ptr);
+    TEST_ASSERT_TRUE((uintptr_t)moved.ptr % alignment == 0);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0x5a, moved.ptr, alignment);
+    assert_stats(first.ptr, 2 * alignment + 1, 2 * alignment + 1, 0, 2);
+    assert_stats(second.ptr, alignment, alignment, 0, 1);
+
+    TEST_ASSERT_EQUAL_INT(CDS_OK, cds_arena_destroy(first.ptr));
+    TEST_ASSERT_EACH_EQUAL_UINT8(0xa5, independent.ptr, alignment);
+    TEST_ASSERT_EQUAL_INT(CDS_OK, cds_arena_destroy(second.ptr));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -156,5 +191,6 @@ int main(void)
     RUN_TEST(test_fixed_alignment_and_exhaustion);
     RUN_TEST(test_growth_uses_current_block_and_reset);
     RUN_TEST(test_resize_and_logical_free);
+    RUN_TEST(test_growth_resize_preserves_alignment_and_arena_isolation);
     return UNITY_END();
 }
