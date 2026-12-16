@@ -1,0 +1,20 @@
+#ifndef CDS_BUFFER_H_
+#define CDS_BUFFER_H_
+
+#include "allocator.h"
+#include "types.h"
+#include "status.h"
+
+typedef struct  {
+    void* buffer;
+    cds_size_t size;
+    cds_allocator_t* allocator;
+} cds_buffer_t;
+
+
+cds_buffer_t* cds_buffer_create();
+cds_status_t cds_buffer_create_zeroed(cds_buffer_t* buffer);
+cds_status_t cds_buffer_destroy(cds_buffer_t* buffer);
+cds_status_t cds_buffer_resize(cds_buffer_t* buffer);
+
+#endif

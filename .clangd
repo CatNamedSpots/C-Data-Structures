@@ -1,2 +1,4 @@
 CompileFlags:
   CompilationDatabase: build
+  Add:
+    - -I/workspace/C-Data-Structures/include
