@@ -71,10 +71,12 @@ cds_buffer_return_t cds_buffer_resize(cds_buffer_t* buffer, cds_size_t new_size)
         .status = CDS_OK
     };
 
-    if (buffer->size >= new_size) {
+    if (buffer == NULL || new_size == 0) {
         function_response.status = CDS_ERROR_INVALID_ARGUMENT;
         return function_response;
     }
+
+    cds_size_t copy_size = buffer->size < new_size ? buffer->size : new_size;
 
     cds_buffer_return_t new_buffer = cds_buffer_create_zeroed(new_size);
     if (new_buffer.status != CDS_OK) {
@@ -82,7 +84,7 @@ cds_buffer_return_t cds_buffer_resize(cds_buffer_t* buffer, cds_size_t new_size)
         return function_response;
     }
 
-    memcpy(new_buffer.buffer, buffer->buffer, buffer->size);
+    memcpy(new_buffer.buffer->buffer, buffer->buffer, copy_size);
 
     cds_buffer_destroy(buffer);
 
