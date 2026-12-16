@@ -64,3 +64,28 @@ cds_status_t cds_buffer_destroy(cds_buffer_t* buffer) {
 
     return cds_allocator_free(allocator, buffer);
 }
+
+cds_buffer_return_t cds_buffer_resize(cds_buffer_t* buffer, cds_size_t new_size) {
+    cds_buffer_return_t function_response = {
+        .buffer = NULL,
+        .status = CDS_OK
+    };
+
+    if (buffer->size >= new_size) {
+        function_response.status = CDS_ERROR_INVALID_ARGUMENT;
+        return function_response;
+    }
+
+    cds_buffer_return_t new_buffer = cds_buffer_create_zeroed(new_size);
+    if (new_buffer.status != CDS_OK) {
+        function_response.status = new_buffer.status;
+        return function_response;
+    }
+
+    memcpy(new_buffer.buffer, buffer->buffer, buffer->size);
+
+    cds_buffer_destroy(buffer);
+
+    function_response.buffer = new_buffer.buffer;
+    return function_response;
+}
