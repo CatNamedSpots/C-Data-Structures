@@ -11,9 +11,14 @@ typedef struct  {
     cds_allocator_t* allocator;
 } cds_buffer_t;
 
+typedef struct {
+    cds_buffer_t* buffer;
+    cds_status_t status;
+} cds_buffer_return_t;
 
-cds_buffer_t* cds_buffer_create();
-cds_status_t cds_buffer_create_zeroed(cds_buffer_t* buffer);
+
+cds_buffer_return_t cds_buffer_create();
+cds_buffer_t* cds_buffer_create_zeroed();
 cds_status_t cds_buffer_destroy(cds_buffer_t* buffer);
 cds_status_t cds_buffer_resize(cds_buffer_t* buffer);
 
