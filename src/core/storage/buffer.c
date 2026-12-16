@@ -1,6 +1,7 @@
 #include "storage/buffer.h"
 #include "allocator.h"
 #include "status.h"
+#include <string.h>
 
 
 cds_buffer_return_t cds_buffer_create(cds_size_t size) {
@@ -39,6 +40,16 @@ cds_buffer_return_t cds_buffer_create(cds_size_t size) {
     return function_response;
 }
 
+cds_buffer_return_t cds_buffer_create_zeroed(cds_size_t size) {
+    cds_buffer_return_t response_buffer = cds_buffer_create(size);
+
+    if (response_buffer.status != CDS_OK) {
+        return response_buffer;
+    }
+
+    memset(response_buffer.buffer->buffer, 0, response_buffer.buffer->size);
+    return response_buffer;
+}
 
 cds_status_t cds_buffer_destroy(cds_buffer_t* buffer) {
     if (buffer == NULL) {

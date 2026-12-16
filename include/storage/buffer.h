@@ -18,7 +18,7 @@ typedef struct {
 
 
 cds_buffer_return_t cds_buffer_create(cds_size_t size);
-cds_buffer_t* cds_buffer_create_zeroed();
+cds_buffer_return_t cds_buffer_create_zeroed(cds_size_t size);
 cds_status_t cds_buffer_destroy(cds_buffer_t* buffer);
 cds_status_t cds_buffer_resize(cds_buffer_t* buffer);
 
