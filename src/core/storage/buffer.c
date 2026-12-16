@@ -10,7 +10,7 @@ cds_buffer_return_t cds_buffer_create(cds_size_t size) {
     };
 
 
-    cds_allocator_t* allocator = cds_allocator_default();
+    const cds_allocator_t* allocator = cds_allocator_default();
 
     cds_alloc_result_t buffer_alloc = cds_allocator_alloc(allocator, sizeof(cds_buffer_t));
 
@@ -21,7 +21,7 @@ cds_buffer_return_t cds_buffer_create(cds_size_t size) {
 
     cds_alloc_result_t data_alloc = cds_allocator_alloc(allocator, size);
     if (data_alloc.status != CDS_OK) {
-        cds_allocator_free(allocator, data_alloc.ptr);
+        cds_allocator_free(allocator, buffer_alloc.ptr);
         function_response.status = data_alloc.status;
         return function_response;
     }
@@ -45,7 +45,7 @@ cds_status_t cds_buffer_destroy(cds_buffer_t* buffer) {
         return CDS_OK;
     }
 
-    cds_allocator_t* allocator = buffer->allocator;
+    const cds_allocator_t* allocator = buffer->allocator;
     cds_status_t status = cds_allocator_free(allocator, buffer->buffer);
     if (status != CDS_OK) {
         return status;

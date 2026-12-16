@@ -33,6 +33,7 @@ add_library(cds STATIC
     src/core/status.c
     src/core/allocator.c
     src/core/memory/arena.c
+    src/core/storage/buffer.c
 )
 
 add_library(cds::cds ALIAS cds)

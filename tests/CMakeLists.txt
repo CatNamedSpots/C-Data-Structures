@@ -48,3 +48,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang
 endif()
 
 cds_add_test(test_allocator_sequences memory/test_allocator_sequences.c memory)
+
+cds_add_test(test_buffer storage/test_buffer.c storage)
+
+# Substitute a tracking allocator to exercise both allocation failures.
+add_library(cds_test_buffer OBJECT ../src/core/storage/buffer.c)
+target_link_libraries(cds_test_buffer PRIVATE cds)
+target_compile_definitions(cds_test_buffer PRIVATE
+    cds_allocator_default=cds_test_buffer_allocator
+)
+cds_add_test(test_buffer_failures storage/test_buffer_failures.c storage)
+target_sources(test_buffer_failures PRIVATE $<TARGET_OBJECTS:cds_test_buffer>)
