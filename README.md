@@ -97,6 +97,7 @@ Performance benchmarks should be maintained separately from correctness tests. P
 
 - [Style Guide](docs/STYLE_GUIDE.md)
 - [Core Design](docs/core.md)
+- [Storage Design](docs/design/storage.md)
 
 ## Contributing
 

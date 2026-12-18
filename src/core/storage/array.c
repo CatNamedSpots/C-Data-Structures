@@ -1,6 +1,14 @@
+/**
+ * @file
+ * @brief Fixed arrays with owned storage and borrowed span views.
+ */
 #include "array.h"
+#include "buffer.h"
+
 #include <string.h>
 
+/* Empty arrays and partially destroyed arrays need the allocator even when
+ * there is no live buffer from which to retrieve it. */
 struct cds_array_t {
     cds_buffer_t* buffer;
     cds_size_t element_size;
@@ -55,6 +63,7 @@ cds_status_t cds_array_destroy(cds_array_t* array) {
     if (status != CDS_OK) {
         return status;
     }
+    /* A retry after this point must release only the array itself. */
     array->buffer = NULL;
     return cds_allocator_free(array->allocator, array);
 }
@@ -120,6 +129,7 @@ cds_status_t cds_array_fill(cds_array_t* array, const void* value) {
 
 cds_status_t cds_array_copy(cds_array_t* destination, const cds_array_t* source) {
     if (!destination || !source) return CDS_ERROR_INVALID_ARGUMENT;
+    /* Span copies permit a larger destination. Arrays require an exact fit. */
     if (destination->element_size != source->element_size ||
         cds_array_count(destination) != cds_array_count(source)) {
         return CDS_ERROR_INVALID_ARGUMENT;

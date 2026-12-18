@@ -1,3 +1,7 @@
+/**
+ * @file
+ * @brief Allocator-backed byte storage with a stable handle across resizes.
+ */
 #include "buffer.h"
 #include "allocator.h"
 #include "status.h"
@@ -74,12 +78,14 @@ cds_buffer_return_t cds_buffer_resize(cds_buffer_t* buffer, cds_size_t new_size)
     }
 
     cds_size_t old_size = buffer->size;
+    /* Keep the handle unchanged until the allocator succeeds. */
     cds_alloc_result_t data = cds_allocator_realloc(
         buffer->allocator, buffer->buffer, old_size, new_size);
     if (data.status != CDS_OK) {
         return create_buffer_function_response(NULL, data.status);
     }
 
+    /* The allocator preserves the prefix but leaves new bytes unspecified. */
     if (new_size > old_size) {
         memset((unsigned char *)data.ptr + old_size, 0, new_size - old_size);
     }

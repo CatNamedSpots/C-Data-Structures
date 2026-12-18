@@ -1,7 +1,12 @@
+/**
+ * @file
+ * @brief Non-owning element views over contiguous storage.
+ */
 #include "span.h"
 
 #include <string.h>
 
+/* Constructors preserve raw fields. Check them before computing byte offsets. */
 static cds_status_t validate_span(cds_span_const_t span) {
     if (span.count == 0) {
         return CDS_OK;
@@ -16,6 +21,7 @@ static cds_status_t validate_span(cds_span_const_t span) {
 }
 
 static bool valid_range(cds_span_const_t span, cds_size_t offset, cds_size_t count) {
+    /* Checking offset first makes subtraction safe and avoids adding two sizes. */
     return validate_span(span) == CDS_OK && offset <= span.count &&
            count <= span.count - offset;
 }
@@ -204,6 +210,7 @@ cds_status_t cds_span_copy(
     if (destination.count < source.count) {
         return CDS_ERROR_OUT_OF_BOUNDS;
     }
+    /* Slices of the same storage may overlap in either direction. */
     memmove(destination.data, source.data, source.count * source.element_size);
     return CDS_OK;
 }
