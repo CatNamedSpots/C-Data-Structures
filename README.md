@@ -73,6 +73,23 @@ cc -std=c17 -Iinclude examples/heap_allocator.c build/libcds.a -o build/heap_all
 ./build/heap_allocator
 ```
 
+## Storage examples
+
+- [Buffer](examples/buffer.c) grows a string and appends a suffix after resizing.
+- [Fixed array](examples/array.c) clones a scoreboard and compares scores before and after an update.
+- [Span](examples/span.c) edits a slice of a local array and displays the changes through a read-only view.
+
+After building CDS, compile and run the examples from the repository root.
+
+```bash
+cc -std=c17 -Iinclude examples/buffer.c build/libcds.a -o build/buffer
+./build/buffer
+cc -std=c17 -Iinclude examples/array.c build/libcds.a -o build/array
+./build/array
+cc -std=c17 -Iinclude examples/span.c build/libcds.a -o build/span
+./build/span
+```
+
 ## Testing
 
 Contributions introducing new functionality, modifying existing behaviour or resolving bugs should include appropriate new tests for the features.
