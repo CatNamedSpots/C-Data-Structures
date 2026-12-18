@@ -48,3 +48,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang
 endif()
 
 cds_add_test(test_allocator_sequences memory/test_allocator_sequences.c memory)
+
+cds_add_test(test_span storage/test_span.c storage)
+cds_add_test(test_buffer storage/test_buffer.c storage)
+
+cds_add_test(test_buffer_failures storage/test_buffer_failures.c storage)
+cds_add_test(test_array storage/test_array.c storage)
+cds_add_test(test_release_failures storage/check_release_failures.c storage)
