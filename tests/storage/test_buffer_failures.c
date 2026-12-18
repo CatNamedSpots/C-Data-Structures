@@ -1,4 +1,4 @@
-#include "storage/buffer.h"
+#include "buffer.h"
 #include "unity.h"
 
 static unsigned calls, fail_at, frees;
@@ -50,7 +50,7 @@ static cds_status_t tracked_free(void *context, void *ptr)
     return CDS_OK;
 }
 
-const cds_allocator_t *cds_test_buffer_allocator(void)
+static const cds_allocator_t *cds_test_buffer_allocator(void)
 {
     static cds_allocator_t allocator;
     allocator = *cds_allocator_default();
@@ -70,7 +70,7 @@ void tearDown(void) {}
 static void check_failure(unsigned attempt)
 {
     fail_at = attempt;
-    cds_buffer_return_t result = cds_buffer_create(sizeof(data));
+    cds_buffer_return_t result = cds_buffer_create(sizeof(data), cds_test_buffer_allocator());
     TEST_ASSERT_EQUAL_INT(CDS_ERROR_OUT_OF_MEMORY, result.status);
     TEST_ASSERT_NULL(result.buffer);
     TEST_ASSERT_EQUAL_UINT(attempt, calls);
@@ -82,7 +82,7 @@ static void test_data_failure_releases_metadata(void) { check_failure(2); }
 
 static void test_destroy_releases_data_then_metadata(void)
 {
-    cds_buffer_return_t result = cds_buffer_create(sizeof(data));
+    cds_buffer_return_t result = cds_buffer_create(sizeof(data), cds_test_buffer_allocator());
     TEST_ASSERT_EQUAL_INT(CDS_OK, result.status);
     TEST_ASSERT_EQUAL_PTR(&metadata, result.buffer);
     TEST_ASSERT_EQUAL_INT(CDS_OK, cds_buffer_destroy(result.buffer));
@@ -91,7 +91,7 @@ static void test_destroy_releases_data_then_metadata(void)
 
 static void test_resize_failure_preserves_original(void)
 {
-    cds_buffer_return_t original = cds_buffer_create(sizeof(data));
+    cds_buffer_return_t original = cds_buffer_create(sizeof(data), cds_test_buffer_allocator());
     TEST_ASSERT_EQUAL_INT(CDS_OK, original.status);
     TEST_ASSERT_EQUAL_PTR(&metadata, original.buffer);
     const cds_allocator_t *allocator = metadata.allocator;

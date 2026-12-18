@@ -1,4 +1,4 @@
-#include "storage/buffer.h"
+#include "buffer.h"
 #include "unity.h"
 
 #include <string.h>
@@ -8,8 +8,8 @@ void tearDown(void) {}
 
 static void test_independent_writable_buffers(void)
 {
-    cds_buffer_return_t a = cds_buffer_create(1);
-    cds_buffer_return_t b = cds_buffer_create(257);
+    cds_buffer_return_t a = cds_buffer_create(1, NULL);
+    cds_buffer_return_t b = cds_buffer_create(257, NULL);
     TEST_ASSERT_EQUAL_INT(CDS_OK, a.status);
     TEST_ASSERT_EQUAL_INT(CDS_OK, b.status);
     TEST_ASSERT_NOT_NULL(a.buffer);
@@ -30,7 +30,7 @@ static void test_independent_writable_buffers(void)
 
 static void test_zero_size_rejected(void)
 {
-    cds_buffer_return_t result = cds_buffer_create(0);
+    cds_buffer_return_t result = cds_buffer_create(0, NULL);
     TEST_ASSERT_EQUAL_INT(CDS_ERROR_INVALID_ARGUMENT, result.status);
     TEST_ASSERT_NULL(result.buffer);
 }
@@ -44,7 +44,7 @@ static const unsigned char pattern[] = {0x00, 0xff, 0x12, 0x80, 0x45, 0xab};
 
 static cds_buffer_t *create_pattern_buffer(void)
 {
-    cds_buffer_return_t result = cds_buffer_create(sizeof(pattern));
+    cds_buffer_return_t result = cds_buffer_create(sizeof(pattern), NULL);
     TEST_ASSERT_EQUAL_INT(CDS_OK, result.status);
     TEST_ASSERT_NOT_NULL(result.buffer);
     TEST_ASSERT_NOT_NULL(result.buffer->buffer);

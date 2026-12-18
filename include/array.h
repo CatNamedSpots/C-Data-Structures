@@ -18,6 +18,8 @@ typedef struct {
 /* Lifecycle */
 
 /* Creates a fixed array with uninitialised storage. */
+/* Both constructors and clone borrow the allocator for the array lifetime.
+ * NULL selects the default. Empty arrays are valid. Element size must be nonzero. */
 cds_array_return_t cds_array_create(
     cds_size_t count,
     cds_size_t element_size,

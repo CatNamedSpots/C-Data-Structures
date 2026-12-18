@@ -17,8 +17,9 @@ typedef struct {
 } cds_buffer_return_t;
 
 
-cds_buffer_return_t cds_buffer_create(cds_size_t size);
-cds_buffer_return_t cds_buffer_create_zeroed(cds_size_t size);
+/* NULL selects the default allocator. A custom allocator must outlive the buffer. */
+cds_buffer_return_t cds_buffer_create(cds_size_t size, const cds_allocator_t* allocator);
+cds_buffer_return_t cds_buffer_create_zeroed(cds_size_t size, const cds_allocator_t* allocator);
 cds_status_t cds_buffer_destroy(cds_buffer_t* buffer);
 cds_buffer_return_t cds_buffer_resize(cds_buffer_t* buffer, cds_size_t new_size);
 
