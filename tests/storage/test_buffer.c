@@ -96,6 +96,40 @@ static void test_resize_zero_preserves_original(void)
     TEST_ASSERT_EQUAL_INT(CDS_OK, cds_buffer_destroy(original));
 }
 
+static void test_zeroed_bytes(void)
+{
+    unsigned char zeros[513] = {0};
+    cds_buffer_return_t r = cds_buffer_create_zeroed(sizeof zeros, NULL);
+    TEST_ASSERT_EQUAL_INT(CDS_OK, r.status);
+    TEST_ASSERT_EQUAL_MEMORY(zeros, r.buffer->buffer, sizeof zeros);
+    TEST_ASSERT_EQUAL_INT(CDS_OK, cds_buffer_destroy(r.buffer));
+}
+
+static void test_zeroed_rejects_empty(void)
+{
+    cds_buffer_return_t r = cds_buffer_create_zeroed(0, NULL);
+    TEST_ASSERT_EQUAL_INT(CDS_ERROR_INVALID_ARGUMENT, r.status);
+    TEST_ASSERT_NULL(r.buffer);
+}
+
+static void test_resize_sequence(void)
+{
+    unsigned char expected[257] = {0};
+    cds_buffer_return_t r = cds_buffer_create_zeroed(1, NULL);
+    TEST_ASSERT_EQUAL_INT(CDS_OK, r.status);
+    for (size_t step = 0; step < 1024; ++step) {
+        size_t size = 1 + (step * 73) % sizeof expected;
+        r = cds_buffer_resize(r.buffer, size);
+        TEST_ASSERT_EQUAL_INT(CDS_OK, r.status);
+        TEST_ASSERT_EQUAL_UINT(size, r.buffer->size);
+        TEST_ASSERT_EQUAL_MEMORY(expected, r.buffer->buffer, size);
+        memset(expected + size, 0, sizeof expected - size);
+        expected[size - 1] = (unsigned char)step;
+        ((unsigned char *)r.buffer->buffer)[size - 1] = expected[size - 1];
+    }
+    TEST_ASSERT_EQUAL_INT(CDS_OK, cds_buffer_destroy(r.buffer));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -107,5 +141,8 @@ int main(void)
     RUN_TEST(test_resize_same_size);
     RUN_TEST(test_resize_null);
     RUN_TEST(test_resize_zero_preserves_original);
+    RUN_TEST(test_zeroed_bytes);
+    RUN_TEST(test_zeroed_rejects_empty);
+    RUN_TEST(test_resize_sequence);
     return UNITY_END();
 }
