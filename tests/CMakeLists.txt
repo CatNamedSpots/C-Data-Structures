@@ -54,3 +54,4 @@ cds_add_test(test_buffer storage/test_buffer.c storage)
 
 cds_add_test(test_buffer_failures storage/test_buffer_failures.c storage)
 cds_add_test(test_array storage/test_array.c storage)
+cds_add_test(test_release_failures storage/check_release_failures.c storage)

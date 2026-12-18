@@ -33,8 +33,9 @@ cds_array_return_t cds_array_create_zeroed(
     const cds_allocator_t* allocator
 );
 
-/* Destroys the array and releases its owned memory. */
-void cds_array_destroy(cds_array_t* array);
+/* NULL is a successful no-op. On error, keep the handle and retry destruction.
+ * Some storage may already be released, so no other operation is valid. */
+cds_status_t cds_array_destroy(cds_array_t* array);
 
 
 /* Accessors */

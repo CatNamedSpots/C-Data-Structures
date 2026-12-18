@@ -1,71 +1,99 @@
-/* Standalone diagnostic for allocators that reject a release. Run from the repo root:
- * cc -Iinclude tests/storage/check_release_failures.c src/core/allocator.c \
- *    src/core/storage/{array,buffer,span}.c -o /tmp/check-release && /tmp/check-release
- */
 #include "array.h"
-#include <stdio.h>
+#include "unity.h"
+#include <string.h>
 
-typedef struct {
-    void *live[8];
-    size_t count;
-    bool reject_next;
-} tracker_t;
+static unsigned live, attempts, reject_at;
+static cds_allocator_t allocator;
 
 static cds_alloc_result_t allocate(void *context, size_t size, size_t alignment)
 {
-    tracker_t *tracker = context;
-    if (tracker->count == 8) return (cds_alloc_result_t){CDS_ERROR_OUT_OF_MEMORY, NULL};
+    (void)context;
     cds_alloc_result_t r = cds_allocator_alloc_aligned(cds_allocator_default(), size, alignment);
-    if (r.status == CDS_OK) tracker->live[tracker->count++] = r.ptr;
+    if (r.status == CDS_OK) ++live;
     return r;
 }
 
 static cds_status_t release(void *context, void *ptr)
 {
-    tracker_t *tracker = context;
-    if (tracker->reject_next) {
-        tracker->reject_next = false;
-        return CDS_ERROR_INVALID_ARGUMENT;
-    }
-    for (size_t i = 0; i < tracker->count; ++i) {
-        if (tracker->live[i] == ptr) {
-            tracker->live[i] = tracker->live[--tracker->count];
-            return cds_allocator_free(cds_allocator_default(), ptr);
-        }
-    }
-    return CDS_ERROR_INVALID_ARGUMENT;
+    (void)context;
+    if (++attempts == reject_at) return CDS_ERROR_INVALID_ARGUMENT;
+    cds_status_t status = cds_allocator_free(cds_allocator_default(), ptr);
+    if (status == CDS_OK) --live;
+    return status;
 }
 
-static int report(tracker_t *tracker, const char *operation)
+void setUp(void)
 {
-    int failed = tracker->count != 0;
-    printf("%s left %zu allocations live\n", operation, tracker->count);
-    while (tracker->count) {
-        cds_allocator_free(cds_allocator_default(), tracker->live[--tracker->count]);
-    }
-    return failed;
+    live = attempts = reject_at = 0;
+    allocator = *cds_allocator_default();
+    allocator.alloc = allocate;
+    allocator.free = release;
+}
+
+void tearDown(void)
+{
+    TEST_ASSERT_EQUAL_UINT(0, live);
+}
+
+static void test_resize_avoids_separate_release(void)
+{
+    cds_buffer_return_t original = cds_buffer_create(4, &allocator);
+    TEST_ASSERT_EQUAL_INT(CDS_OK, original.status);
+    memcpy(original.buffer->buffer, "abcd", 4);
+    reject_at = 1;
+    cds_buffer_return_t resized = cds_buffer_resize(original.buffer, 8);
+    TEST_ASSERT_EQUAL_INT(CDS_OK, resized.status);
+    TEST_ASSERT_EQUAL_PTR(original.buffer, resized.buffer);
+    TEST_ASSERT_EQUAL_MEMORY("abcd\0\0\0\0", resized.buffer->buffer, 8);
+    TEST_ASSERT_EQUAL_UINT(0, attempts);
+    TEST_ASSERT_EQUAL_INT(CDS_ERROR_INVALID_ARGUMENT, cds_buffer_destroy(resized.buffer));
+    TEST_ASSERT_EQUAL_INT(CDS_OK, cds_buffer_destroy(resized.buffer));
+}
+
+static void test_retry_buffer_metadata(void)
+{
+    cds_buffer_return_t result = cds_buffer_create(8, &allocator);
+    TEST_ASSERT_EQUAL_INT(CDS_OK, result.status);
+    reject_at = 2;
+    TEST_ASSERT_EQUAL_INT(CDS_ERROR_INVALID_ARGUMENT, cds_buffer_destroy(result.buffer));
+    TEST_ASSERT_EQUAL_UINT(1, live);
+    TEST_ASSERT_EQUAL_INT(CDS_OK, cds_buffer_destroy(result.buffer));
+    TEST_ASSERT_EQUAL_UINT(3, attempts);
+}
+
+static void check_array_retry(unsigned step)
+{
+    cds_array_return_t result = cds_array_create(1, 4, &allocator);
+    TEST_ASSERT_EQUAL_INT(CDS_OK, result.status);
+    reject_at = step;
+    TEST_ASSERT_EQUAL_INT(CDS_ERROR_INVALID_ARGUMENT, cds_array_destroy(result.array));
+    TEST_ASSERT_EQUAL_UINT(4 - step, live);
+    TEST_ASSERT_EQUAL_INT(CDS_OK, cds_array_destroy(result.array));
+    TEST_ASSERT_EQUAL_UINT(4, attempts);
+}
+
+static void test_retry_data(void) { check_array_retry(1); }
+static void test_retry_nested_metadata(void) { check_array_retry(2); }
+static void test_retry_array_metadata(void) { check_array_retry(3); }
+
+static void test_retry_empty_array(void)
+{
+    cds_array_return_t result = cds_array_create(0, 4, &allocator);
+    TEST_ASSERT_EQUAL_INT(CDS_OK, result.status);
+    reject_at = 1;
+    TEST_ASSERT_EQUAL_INT(CDS_ERROR_INVALID_ARGUMENT, cds_array_destroy(result.array));
+    TEST_ASSERT_EQUAL_INT(CDS_OK, cds_array_destroy(result.array));
+    TEST_ASSERT_EQUAL_INT(CDS_OK, cds_array_destroy(NULL));
 }
 
 int main(void)
 {
-    tracker_t tracker = {0};
-    cds_allocator_t allocator = *cds_allocator_default();
-    allocator.context = &tracker;
-    allocator.alloc = allocate;
-    allocator.free = release;
-
-    cds_buffer_return_t original = cds_buffer_create(4, &allocator);
-    if (original.status != CDS_OK) return 2;
-    tracker.reject_next = true;
-    cds_buffer_return_t resized = cds_buffer_resize(original.buffer, 8);
-    printf("resize returned %s\n", resized.status == CDS_OK ? "success" : "failure");
-    cds_buffer_destroy(resized.status == CDS_OK ? resized.buffer : original.buffer);
-    int failed = report(&tracker, "resize and destroy");
-
-    cds_array_return_t array = cds_array_create(1, 4, &allocator);
-    if (array.status != CDS_OK) return 2;
-    tracker.reject_next = true;
-    cds_array_destroy(array.array);
-    failed |= report(&tracker, "array destroy");
-    return failed;
+    UNITY_BEGIN();
+    RUN_TEST(test_resize_avoids_separate_release);
+    RUN_TEST(test_retry_buffer_metadata);
+    RUN_TEST(test_retry_data);
+    RUN_TEST(test_retry_nested_metadata);
+    RUN_TEST(test_retry_array_metadata);
+    RUN_TEST(test_retry_empty_array);
+    return UNITY_END();
 }

@@ -62,25 +62,28 @@ cds_status_t cds_buffer_destroy(cds_buffer_t* buffer) {
         return status;
     }
 
+    /* A failed metadata release must leave a retryable handle. */
+    buffer->buffer = NULL;
+    buffer->size = 0;
     return cds_allocator_free(allocator, buffer);
 }
 
 cds_buffer_return_t cds_buffer_resize(cds_buffer_t* buffer, cds_size_t new_size) {
-    if (buffer == NULL || new_size == 0) {
+    if (!buffer || !buffer->buffer || new_size == 0) {
         return create_buffer_function_response(NULL, CDS_ERROR_INVALID_ARGUMENT);
-
     }
 
-    cds_size_t copy_size = buffer->size < new_size ? buffer->size : new_size;
-
-    cds_buffer_return_t new_buffer = cds_buffer_create_zeroed(new_size, buffer->allocator);
-    if (new_buffer.status != CDS_OK) {
-        return create_buffer_function_response(NULL, new_buffer.status);
+    cds_size_t old_size = buffer->size;
+    cds_alloc_result_t data = cds_allocator_realloc(
+        buffer->allocator, buffer->buffer, old_size, new_size);
+    if (data.status != CDS_OK) {
+        return create_buffer_function_response(NULL, data.status);
     }
 
-    memcpy(new_buffer.buffer->buffer, buffer->buffer, copy_size);
-
-    cds_buffer_destroy(buffer);
-
-    return create_buffer_function_response(new_buffer.buffer, CDS_OK);
+    if (new_size > old_size) {
+        memset((unsigned char *)data.ptr + old_size, 0, new_size - old_size);
+    }
+    buffer->buffer = data.ptr;
+    buffer->size = new_size;
+    return create_buffer_function_response(buffer, CDS_OK);
 }

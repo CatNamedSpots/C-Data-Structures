@@ -15,6 +15,17 @@ static cds_alloc_result_t tracked_alloc(void *context, cds_size_t size, cds_size
     return cds_allocator_alloc_aligned(cds_allocator_default(), size, alignment);
 }
 
+static cds_alloc_result_t reject_resize(void *context, void *ptr, size_t old_size,
+                                        size_t new_size, size_t alignment)
+{
+    (void)context;
+    (void)ptr;
+    (void)old_size;
+    (void)new_size;
+    (void)alignment;
+    return (cds_alloc_result_t){CDS_ERROR_OUT_OF_MEMORY, NULL};
+}
+
 static cds_status_t tracked_free(void *context, void *ptr)
 {
     (void)context;
@@ -208,17 +219,18 @@ static void test_invalid_allocator(void)
 
 static void test_resize_data_failure_preserves_buffer(void)
 {
+    allocator.realloc = reject_resize;
     cds_buffer_return_t a = cds_buffer_create(3, &allocator);
     TEST_ASSERT_EQUAL_INT(CDS_OK, a.status);
     memcpy(a.buffer->buffer, "abc", 3);
-    fail_at = 4;
+
     cds_buffer_return_t b = cds_buffer_resize(a.buffer, 100);
     TEST_ASSERT_EQUAL_INT(CDS_ERROR_OUT_OF_MEMORY, b.status);
     TEST_ASSERT_NULL(b.buffer);
-    TEST_ASSERT_EQUAL_UINT(1, frees);
+    TEST_ASSERT_EQUAL_UINT(0, frees);
     TEST_ASSERT_EQUAL_MEMORY("abc", a.buffer->buffer, 3);
     TEST_ASSERT_EQUAL_INT(CDS_OK, cds_buffer_destroy(a.buffer));
-    TEST_ASSERT_EQUAL_UINT(3, frees);
+    TEST_ASSERT_EQUAL_UINT(2, frees);
 }
 
 static void test_arena_clone_survives_reset(void)

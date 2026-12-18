@@ -48,10 +48,15 @@ cds_array_return_t cds_array_create_zeroed(cds_size_t count, cds_size_t element_
     return create_array(count, element_size, allocator, true);
 }
 
-void cds_array_destroy(cds_array_t* array) {
-    if (!array) return;
-    cds_buffer_destroy(array->buffer);
-    cds_allocator_free(array->allocator, array);
+cds_status_t cds_array_destroy(cds_array_t* array) {
+    if (!array) return CDS_OK;
+
+    cds_status_t status = cds_buffer_destroy(array->buffer);
+    if (status != CDS_OK) {
+        return status;
+    }
+    array->buffer = NULL;
+    return cds_allocator_free(array->allocator, array);
 }
 
 cds_size_t cds_array_size_bytes(const cds_array_t* array) {
