@@ -145,6 +145,19 @@ cds_status_t cds_vector_resize(cds_vector_t* vector, cds_size_t count) {
     return CDS_OK;
 }
 
+/* For a full vector with nonzero element size, zero means no room to grow. */
+static inline cds_size_t vector_next_capacity(cds_size_t count, cds_size_t element_size)
+{
+    cds_size_t limit = SIZE_MAX / element_size;
+    if (count >= limit) {
+        return 0;
+    }
+    if (count == 0) {
+        return 1;
+    }
+    return count > limit / 2 ? limit : count * 2;
+}
+
 cds_status_t cds_vector_insert(cds_vector_t* vector, cds_size_t index, const void* value) {
     if (!vector || !value) {
         return CDS_ERROR_INVALID_ARGUMENT;
@@ -155,14 +168,15 @@ cds_status_t cds_vector_insert(cds_vector_t* vector, cds_size_t index, const voi
 
     cds_size_t count = vector->count;
     cds_size_t width = vector->element_size;
-    cds_size_t limit = SIZE_MAX / width;
-    if (count == limit) {
+
+    bool full = count == cds_vector_capacity(vector);
+    cds_size_t capacity = full ? vector_next_capacity(count, width) : 0;
+    if (full && !capacity) {
         return CDS_ERROR_OVERFLOW;
     }
 
     /* Track an internal source by index across relocation or a suffix shift.
      * Equality is portable even when value belongs to an unrelated object. */
-    bool full = count == cds_vector_capacity(vector);
     cds_size_t source = full ? 0 : index;
     const cds_byte_t* original = cds_vector_as_const_span(vector).data;
     while (source < count && original + source * width != value) {
@@ -170,7 +184,6 @@ cds_status_t cds_vector_insert(cds_vector_t* vector, cds_size_t index, const voi
     }
 
     if (full) {
-        cds_size_t capacity = count == 0 ? 1 : (count > limit / 2 ? limit : count * 2);
         cds_status_t status = cds_vector_reserve(vector, capacity);
         if (status != CDS_OK) {
             return status;

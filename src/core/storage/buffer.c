@@ -29,7 +29,15 @@ cds_buffer_return_t cds_buffer_create(cds_size_t size, const cds_allocator_t* al
 
     cds_alloc_result_t data_alloc = cds_allocator_alloc(allocator, size);
     if (data_alloc.status != CDS_OK) {
-        cds_allocator_free(allocator, buffer_alloc.ptr);
+        /* A rejected free leaves the allocation valid. Retry once for a
+         * transient failure without looping on a permanently failing allocator. */
+        cds_status_t cleanup = cds_allocator_free(allocator, buffer_alloc.ptr);
+        if (cleanup != CDS_OK) {
+            cleanup = cds_allocator_free(allocator, buffer_alloc.ptr);
+            if (cleanup != CDS_OK) {
+                return create_buffer_function_response(NULL, cleanup);
+            }
+        }
         return create_buffer_function_response(NULL, data_alloc.status);
     }
 

@@ -3,7 +3,7 @@
 
 static unsigned calls, fail_at, frees;
 static unsigned resize_calls;
-static bool reject_release;
+static unsigned rejected_releases;
 static _Alignas(max_align_t) cds_buffer_t metadata;
 static _Alignas(max_align_t) unsigned char data[8];
 
@@ -42,8 +42,8 @@ static cds_alloc_result_t failing_realloc(void *context, void *ptr,
 static cds_status_t tracked_free(void *context, void *ptr)
 {
     (void)context;
-    if (reject_release) {
-        reject_release = false;
+    if (rejected_releases) {
+        --rejected_releases;
         return CDS_ERROR_INVALID_ARGUMENT;
     }
     if (fail_at == 0 && frees == 0) {
@@ -68,7 +68,7 @@ static const cds_allocator_t *cds_test_buffer_allocator(void)
 void setUp(void)
 {
     calls = fail_at = frees = resize_calls = 0;
-    reject_release = false;
+    rejected_releases = 0;
 }
 
 void tearDown(void) {}
@@ -85,6 +85,24 @@ static void check_failure(unsigned attempt)
 
 static void test_metadata_failure(void) { check_failure(1); }
 static void test_data_failure_releases_metadata(void) { check_failure(2); }
+
+static void test_data_failure_retries_rejected_metadata_release(void)
+{
+    rejected_releases = 1;
+    check_failure(2);
+    TEST_ASSERT_EQUAL_UINT(0, rejected_releases);
+}
+
+static void test_repeated_rollback_failure_reports_cleanup_error(void)
+{
+    fail_at = 2;
+    rejected_releases = 3;
+    cds_buffer_return_t result = cds_buffer_create(sizeof(data), cds_test_buffer_allocator());
+    TEST_ASSERT_NULL(result.buffer);
+    TEST_ASSERT_EQUAL_INT(CDS_ERROR_INVALID_ARGUMENT, result.status);
+    TEST_ASSERT_EQUAL_UINT(1, rejected_releases);
+    TEST_ASSERT_EQUAL_UINT(0, frees);
+}
 
 static void test_destroy_releases_data_then_metadata(void)
 {
@@ -123,7 +141,7 @@ static void test_rejected_data_release_can_be_retried(void)
 {
     cds_buffer_return_t r = cds_buffer_create(sizeof(data), cds_test_buffer_allocator());
     TEST_ASSERT_EQUAL_INT(CDS_OK, r.status);
-    reject_release = true;
+    rejected_releases = 1;
     TEST_ASSERT_EQUAL_INT(CDS_ERROR_INVALID_ARGUMENT, cds_buffer_destroy(r.buffer));
     TEST_ASSERT_EQUAL_UINT(0, frees);
     TEST_ASSERT_EQUAL_PTR(data, r.buffer->buffer);
@@ -136,6 +154,8 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_metadata_failure);
     RUN_TEST(test_data_failure_releases_metadata);
+    RUN_TEST(test_data_failure_retries_rejected_metadata_release);
+    RUN_TEST(test_repeated_rollback_failure_reports_cleanup_error);
     RUN_TEST(test_destroy_releases_data_then_metadata);
     RUN_TEST(test_resize_failure_preserves_original);
     RUN_TEST(test_rejected_data_release_can_be_retried);
