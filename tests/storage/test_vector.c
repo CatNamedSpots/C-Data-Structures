@@ -1,0 +1,520 @@
+#include "arena.h"
+#include "vector.h"
+#include "unity.h"
+
+#include <string.h>
+
+#define ASSERT_OK(expr) TEST_ASSERT_EQUAL_INT(CDS_OK, (expr))
+#define ASSERT_INVALID(expr) TEST_ASSERT_EQUAL_INT(CDS_ERROR_INVALID_ARGUMENT, (expr))
+#define ASSERT_BOUNDS(expr) TEST_ASSERT_EQUAL_INT(CDS_ERROR_OUT_OF_BOUNDS, (expr))
+#define ASSERT_OOM(expr) TEST_ASSERT_EQUAL_INT(CDS_ERROR_OUT_OF_MEMORY, (expr))
+
+static unsigned requests, releases, fail_request, fail_release, live, moves;
+
+static cds_alloc_result_t allocate(void* context, size_t size, size_t alignment)
+{
+    (void)context;
+    if (++requests == fail_request) {
+        return (cds_alloc_result_t){.status = CDS_ERROR_OUT_OF_MEMORY, .ptr = NULL};
+    }
+    cds_alloc_result_t result = cds_allocator_alloc_aligned(cds_allocator_default(), size, alignment);
+    if (result.status == CDS_OK) {
+        ++live;
+    }
+    return result;
+}
+
+static cds_status_t release(void* context, void* ptr)
+{
+    (void)context;
+    if (++releases == fail_release) {
+        return CDS_ERROR_INVALID_ARGUMENT;
+    }
+    cds_status_t status = cds_allocator_free(cds_allocator_default(), ptr);
+    if (status == CDS_OK) {
+        --live;
+    }
+    return status;
+}
+
+/* Allocate before freeing so stale element pointers cannot work by accident. */
+static cds_alloc_result_t relocate(void* context, void* ptr, size_t old_size,
+                                   size_t new_size, size_t alignment)
+{
+    cds_alloc_result_t result = allocate(context, new_size, alignment);
+    if (result.status == CDS_OK) {
+        memcpy(result.ptr, ptr, old_size < new_size ? old_size : new_size);
+        ASSERT_OK(cds_allocator_free(cds_allocator_default(), ptr));
+        --live;
+        ++moves;
+    }
+    return result;
+}
+
+static const cds_allocator_t tracked = {
+    .alloc = allocate,
+    .realloc = relocate,
+    .free = release
+};
+
+void setUp(void)
+{
+    requests = releases = fail_request = fail_release = live = moves = 0;
+}
+
+void tearDown(void)
+{
+    TEST_ASSERT_EQUAL_UINT(0, live);
+}
+
+static cds_vector_t* create(size_t width, const cds_allocator_t* allocator)
+{
+    cds_vector_return_t result = cds_vector_create(width, allocator);
+    ASSERT_OK(result.status);
+    TEST_ASSERT_NOT_NULL(result.vector);
+    return result.vector;
+}
+
+static void check_ints(cds_vector_t* vector, const int* expected, size_t count)
+{
+    cds_span_t span = cds_vector_as_span(vector);
+    cds_span_const_t view = cds_vector_as_const_span(vector);
+    TEST_ASSERT_EQUAL(count, cds_vector_count(vector));
+    TEST_ASSERT_EQUAL(count, span.count);
+    TEST_ASSERT_EQUAL(count, view.count);
+    TEST_ASSERT_EQUAL(sizeof(int), span.element_size);
+    TEST_ASSERT_EQUAL(sizeof(int), view.element_size);
+    TEST_ASSERT_EQUAL(sizeof(int), cds_vector_element_size(vector));
+    TEST_ASSERT_EQUAL(count * sizeof(int), cds_vector_size_bytes(vector));
+    TEST_ASSERT_TRUE(cds_vector_capacity(vector) >= count);
+    TEST_ASSERT_EQUAL(count == 0, cds_vector_is_empty(vector));
+    TEST_ASSERT_EQUAL_PTR(span.data, view.data);
+    TEST_ASSERT_NULL(cds_vector_at(vector, count));
+    TEST_ASSERT_NULL(cds_vector_const_at(vector, count));
+    if (count) {
+        TEST_ASSERT_EQUAL_INT_ARRAY(expected, view.data, count);
+        TEST_ASSERT_EQUAL_PTR(span.data, cds_vector_at(vector, 0));
+        TEST_ASSERT_EQUAL_PTR((int*)span.data + count - 1, cds_vector_const_at(vector, count - 1));
+    }
+}
+
+static void test_null_queries(void)
+{
+    TEST_ASSERT_TRUE(cds_vector_is_empty(NULL));
+    TEST_ASSERT_EQUAL(0, cds_vector_count(NULL));
+    TEST_ASSERT_EQUAL(0, cds_vector_capacity(NULL));
+    TEST_ASSERT_EQUAL(0, cds_vector_element_size(NULL));
+    TEST_ASSERT_EQUAL(0, cds_vector_size_bytes(NULL));
+    TEST_ASSERT_NULL(cds_vector_as_span(NULL).data);
+    TEST_ASSERT_NULL(cds_vector_as_const_span(NULL).data);
+    TEST_ASSERT_NULL(cds_vector_at(NULL, 0));
+    TEST_ASSERT_NULL(cds_vector_const_at(NULL, 0));
+}
+
+static void test_null_mutations(void)
+{
+    int value = 1;
+    ASSERT_INVALID(cds_vector_set(NULL, 0, &value));
+    ASSERT_INVALID(cds_vector_insert(NULL, 0, &value));
+    ASSERT_INVALID(cds_vector_push_back(NULL, &value));
+    ASSERT_INVALID(cds_vector_pop_back(NULL));
+    ASSERT_INVALID(cds_vector_remove(NULL, 0));
+    ASSERT_INVALID(cds_vector_reserve(NULL, 0));
+    ASSERT_INVALID(cds_vector_resize(NULL, 0));
+    cds_vector_clear(NULL);
+    ASSERT_OK(cds_vector_destroy(NULL));
+}
+
+static void test_zero_width(void)
+{
+    cds_vector_return_t result = cds_vector_create(0, &tracked);
+    ASSERT_INVALID(result.status);
+    TEST_ASSERT_NULL(result.vector);
+    TEST_ASSERT_EQUAL_UINT(0, requests);
+}
+
+static void test_empty_vector(void)
+{
+    cds_vector_t* vector = create(sizeof(int), &tracked);
+    ASSERT_OK(cds_vector_reserve(vector, 0));
+    ASSERT_OK(cds_vector_resize(vector, 0));
+    ASSERT_BOUNDS(cds_vector_pop_back(vector));
+    ASSERT_BOUNDS(cds_vector_remove(vector, 0));
+    ASSERT_BOUNDS(cds_vector_insert(vector, 1, &(int){7}));
+    TEST_ASSERT_EQUAL(0, cds_vector_capacity(vector));
+    TEST_ASSERT_EQUAL_UINT(1, requests);
+    check_ints(vector, NULL, 0);
+    ASSERT_OK(cds_vector_destroy(vector));
+}
+
+static void test_null_values(void)
+{
+    cds_vector_t* vector = create(sizeof(int), NULL);
+    int value = 42;
+    ASSERT_OK(cds_vector_push_back(vector, &value));
+    ASSERT_INVALID(cds_vector_set(vector, 0, NULL));
+    ASSERT_INVALID(cds_vector_insert(vector, 0, NULL));
+    ASSERT_INVALID(cds_vector_push_back(vector, NULL));
+    check_ints(vector, &value, 1);
+    ASSERT_OK(cds_vector_destroy(vector));
+}
+
+static void test_invalid_indices(void)
+{
+    cds_vector_t* vector = create(sizeof(int), NULL);
+    int value = 17;
+    ASSERT_OK(cds_vector_reserve(vector, 32));
+    ASSERT_OK(cds_vector_push_back(vector, &value));
+    size_t indices[] = {1, 2, 31, 32, SIZE_MAX};
+    for (size_t i = 0; i < sizeof(indices) / sizeof(indices[0]); ++i) {
+        size_t index = indices[i];
+        TEST_ASSERT_NULL(cds_vector_at(vector, index));
+        TEST_ASSERT_NULL(cds_vector_const_at(vector, index));
+        ASSERT_BOUNDS(cds_vector_set(vector, index, &value));
+        ASSERT_BOUNDS(cds_vector_remove(vector, index));
+        if (index > 1) {
+            ASSERT_BOUNDS(cds_vector_insert(vector, index, &value));
+        }
+        check_ints(vector, &value, 1);
+    }
+    ASSERT_OK(cds_vector_destroy(vector));
+}
+
+static void test_reserved_addresses_stay_stable(void)
+{
+    cds_vector_t* vector = create(sizeof(int), &tracked);
+    ASSERT_OK(cds_vector_reserve(vector, 64));
+    ASSERT_OK(cds_vector_push_back(vector, &(int){0}));
+    int* first = cds_vector_at(vector, 0);
+    unsigned before = requests;
+    for (int i = 1; i < 64; ++i) {
+        ASSERT_OK(cds_vector_push_back(vector, &i));
+        ASSERT_OK(cds_vector_reserve(vector, i));
+        TEST_ASSERT_EQUAL_PTR(first, cds_vector_at(vector, 0));
+    }
+    TEST_ASSERT_EQUAL_UINT(before, requests);
+    ASSERT_OK(cds_vector_destroy(vector));
+}
+
+static void test_views_and_set_share_storage(void)
+{
+    cds_vector_t* vector = create(sizeof(int), NULL);
+    ASSERT_OK(cds_vector_resize(vector, 3));
+    cds_span_t span = cds_vector_as_span(vector);
+    *(int*)cds_span_at(span, 1) = 43;
+    ASSERT_OK(cds_vector_set(vector, 0, cds_vector_at(vector, 1)));
+    ASSERT_OK(cds_vector_set(vector, 0, cds_vector_at(vector, 0)));
+    *(int*)cds_vector_at(vector, 2) = -1;
+    check_ints(vector, (int[]){43, 43, -1}, 3);
+    ASSERT_OK(cds_vector_destroy(vector));
+}
+
+static void test_resize_clears_reused_bytes(void)
+{
+    cds_vector_t* vector = create(sizeof(int), &tracked);
+    ASSERT_OK(cds_vector_resize(vector, 4));
+    check_ints(vector, (int[]){0, 0, 0, 0}, 4);
+    ASSERT_OK(cds_span_fill(cds_vector_as_span(vector), &(int){9}));
+    ASSERT_OK(cds_vector_resize(vector, 1));
+    ASSERT_OK(cds_vector_resize(vector, 3));
+    check_ints(vector, (int[]){9, 0, 0}, 3);
+    ASSERT_OK(cds_vector_resize(vector, 6));
+    check_ints(vector, (int[]){9, 0, 0, 0, 0, 0}, 6);
+    size_t capacity = cds_vector_capacity(vector);
+    cds_vector_clear(vector);
+    check_ints(vector, NULL, 0);
+    TEST_ASSERT_EQUAL(capacity, cds_vector_capacity(vector));
+    ASSERT_OK(cds_vector_resize(vector, 1));
+    check_ints(vector, (int[]){0}, 1);
+    ASSERT_OK(cds_vector_resize(vector, 0));
+    TEST_ASSERT_EQUAL(capacity, cds_vector_capacity(vector));
+    ASSERT_OK(cds_vector_destroy(vector));
+}
+
+static void test_insert_every_internal_source_and_position(void)
+{
+    for (size_t spare = 0; spare <= 1; ++spare) {
+        for (size_t source = 0; source < 5; ++source) {
+            for (size_t index = 0; index <= 5; ++index) {
+                cds_vector_t* vector = create(sizeof(int), &tracked);
+                ASSERT_OK(cds_vector_reserve(vector, 5 + spare));
+                for (int i = 0; i < 5; ++i) {
+                    ASSERT_OK(cds_vector_push_back(vector, &i));
+                }
+                unsigned before = moves;
+                const int* value = cds_vector_const_at(vector, source);
+                ASSERT_OK(cds_vector_insert(vector, index, value));
+                TEST_ASSERT_EQUAL_UINT(before + (spare == 0), moves);
+                int expected[6];
+                for (size_t i = 0; i < 6; ++i) {
+                    expected[i] = (int)(i == index ? source : i - (i > index));
+                }
+                check_ints(vector, expected, 6);
+                ASSERT_OK(cds_vector_remove(vector, index));
+                check_ints(vector, (int[]){0, 1, 2, 3, 4}, 5);
+                ASSERT_OK(cds_vector_destroy(vector));
+            }
+        }
+    }
+}
+
+static void test_odd_width_elements(void)
+{
+    cds_vector_t* vector = create(3, &tracked);
+    unsigned char bytes[] = {0, 255, 3, 4, 0, 6};
+    ASSERT_OK(cds_vector_push_back(vector, bytes));
+    ASSERT_OK(cds_vector_push_back(vector, bytes + 3));
+    ASSERT_OK(cds_vector_insert(vector, 0, cds_vector_at(vector, 1)));
+    TEST_ASSERT_EQUAL(9, cds_vector_size_bytes(vector));
+    TEST_ASSERT_EQUAL_MEMORY(bytes + 3, cds_vector_at(vector, 0), 3);
+    TEST_ASSERT_EQUAL_MEMORY(bytes, cds_vector_at(vector, 1), 6);
+    ASSERT_OK(cds_vector_remove(vector, 1));
+    TEST_ASSERT_EQUAL_MEMORY(bytes + 3, cds_vector_at(vector, 1), 3);
+    ASSERT_OK(cds_vector_destroy(vector));
+}
+
+static void test_large_aligned_elements(void)
+{
+    typedef struct {
+        max_align_t alignment;
+        unsigned char payload[4097];
+    } record_t;
+    record_t record;
+    memset(&record, 0xA5, sizeof(record));
+    cds_vector_t* vector = create(sizeof(record), NULL);
+    for (size_t i = 0; i < 65; ++i) {
+        ASSERT_OK(cds_vector_push_back(vector, &record));
+    }
+    for (size_t i = 0; i < 65; ++i) {
+        const void* ptr = cds_vector_const_at(vector, i);
+        TEST_ASSERT_TRUE((uintptr_t)ptr % _Alignof(record_t) == 0);
+        TEST_ASSERT_EQUAL_MEMORY(&record, ptr, sizeof(record));
+    }
+    ASSERT_OK(cds_vector_destroy(vector));
+}
+
+static void test_overflow_preserves_storage(void)
+{
+    cds_vector_t* vector = create(sizeof(int), &tracked);
+    int value = 55;
+    ASSERT_OK(cds_vector_push_back(vector, &value));
+    unsigned before = requests;
+    size_t excessive = SIZE_MAX / sizeof(int) + 1;
+    TEST_ASSERT_EQUAL_INT(CDS_ERROR_OVERFLOW, cds_vector_reserve(vector, excessive));
+    TEST_ASSERT_EQUAL_INT(CDS_ERROR_OVERFLOW, cds_vector_resize(vector, SIZE_MAX));
+    TEST_ASSERT_EQUAL_UINT(before, requests);
+    check_ints(vector, &value, 1);
+    ASSERT_OK(cds_vector_destroy(vector));
+}
+
+static void test_metadata_allocation_failure(void)
+{
+    fail_request = 1;
+    cds_vector_return_t result = cds_vector_create(sizeof(int), &tracked);
+    ASSERT_OOM(result.status);
+    TEST_ASSERT_NULL(result.vector);
+}
+
+static void test_first_push_allocation_failures(void)
+{
+    for (unsigned offset = 1; offset <= 2; ++offset) {
+        cds_vector_t* vector = create(sizeof(int), &tracked);
+        fail_request = requests + offset;
+        int value = 8;
+        ASSERT_OOM(cds_vector_push_back(vector, &value));
+        TEST_ASSERT_EQUAL_UINT(1, live);
+        TEST_ASSERT_EQUAL(0, cds_vector_capacity(vector));
+        check_ints(vector, NULL, 0);
+        ASSERT_OK(cds_vector_push_back(vector, &value));
+        check_ints(vector, &value, 1);
+        ASSERT_OK(cds_vector_destroy(vector));
+    }
+}
+
+static void test_failed_growth_is_atomic(void)
+{
+    cds_vector_t* vector = create(sizeof(int), &tracked);
+    int values[] = {12, 25};
+    ASSERT_OK(cds_vector_resize(vector, 2));
+    memcpy(cds_vector_at(vector, 0), values, sizeof(values));
+    int* source = cds_vector_at(vector, 1);
+    fail_request = requests + 1;
+    ASSERT_OOM(cds_vector_insert(vector, 0, source));
+    check_ints(vector, values, 2);
+    fail_request = requests + 1;
+    ASSERT_OOM(cds_vector_push_back(vector, source));
+    fail_request = requests + 1;
+    ASSERT_OOM(cds_vector_resize(vector, 9));
+    fail_request = requests + 1;
+    ASSERT_OOM(cds_vector_reserve(vector, 10));
+    TEST_ASSERT_EQUAL_PTR(source, cds_vector_at(vector, 1));
+    TEST_ASSERT_EQUAL(2, cds_vector_capacity(vector));
+    check_ints(vector, values, 2);
+    ASSERT_OK(cds_vector_push_back(vector, source));
+    check_ints(vector, (int[]){12, 25, 25}, 3);
+    ASSERT_OK(cds_vector_destroy(vector));
+}
+
+static void test_destroy_retry_at_each_release(void)
+{
+    for (unsigned offset = 1; offset <= 3; ++offset) {
+        cds_vector_t* vector = create(sizeof(int), &tracked);
+        ASSERT_OK(cds_vector_resize(vector, 8));
+        fail_release = releases + offset;
+        ASSERT_INVALID(cds_vector_destroy(vector));
+        TEST_ASSERT_EQUAL_UINT(4 - offset, live);
+        ASSERT_OK(cds_vector_destroy(vector));
+        TEST_ASSERT_EQUAL_UINT(0, live);
+    }
+}
+
+static void test_arena_exhaustion(void)
+{
+    cds_arena_config_t config = {.capacity = 1024};
+    cds_arena_result_t arena = cds_arena_create(&config);
+    ASSERT_OK(arena.status);
+    cds_vector_t* vector = create(sizeof(int), cds_arena_get_allocator(arena.ptr));
+    int value = 123;
+    ASSERT_OK(cds_vector_push_back(vector, &value));
+    ASSERT_OOM(cds_vector_resize(vector, 4096));
+    check_ints(vector, &value, 1);
+    ASSERT_OK(cds_vector_destroy(vector));
+    ASSERT_OK(cds_arena_destroy(arena.ptr));
+}
+
+/* Compare every transition against a fixed array, with reproducible inputs. */
+static void run_sequence(const cds_allocator_t* allocator, uint32_t state)
+{
+    enum { LIMIT = 128 };
+    int expected[LIMIT] = {0};
+    size_t count = 0;
+    cds_vector_t* vector = create(sizeof(int), allocator);
+    for (unsigned step = 0; step < 25000; ++step) {
+        state = state * 1664525u + 1013904223u;
+        unsigned operation = state >> 28;
+        int value = (int)(state & 0x7FFF);
+        size_t index = (state >> 8) % (count + 1);
+        if (operation < 5 && count < LIMIT) {
+            ASSERT_OK(cds_vector_insert(vector, index, &value));
+            for (size_t i = count; i > index; --i) {
+                expected[i] = expected[i - 1];
+            }
+            expected[index] = value;
+            ++count;
+        } else if (operation < 8 && index < count) {
+            ASSERT_OK(cds_vector_remove(vector, index));
+            --count;
+            for (size_t i = index; i < count; ++i) {
+                expected[i] = expected[i + 1];
+            }
+        } else if (operation == 8 && count) {
+            ASSERT_OK(cds_vector_pop_back(vector));
+            --count;
+        } else if (operation == 9) {
+            size_t target = state % (LIMIT + 1);
+            ASSERT_OK(cds_vector_resize(vector, target));
+            for (size_t i = count; i < target; ++i) {
+                expected[i] = 0;
+            }
+            count = target;
+        } else if (operation == 10) {
+            cds_vector_clear(vector);
+            count = 0;
+        } else if (operation == 11) {
+            ASSERT_OK(cds_vector_reserve(vector, state % (LIMIT + 1)));
+        } else if (operation == 12 && index < count && count < LIMIT) {
+            ASSERT_OK(cds_vector_push_back(vector, cds_vector_at(vector, index)));
+            expected[count++] = expected[index];
+        } else if (index < count) {
+            ASSERT_OK(cds_vector_set(vector, index, &value));
+            expected[index] = value;
+        } else {
+            ASSERT_BOUNDS(cds_vector_remove(vector, count));
+        }
+        check_ints(vector, expected, count);
+    }
+    ASSERT_OK(cds_vector_destroy(vector));
+}
+
+static void test_heap_sequence(void)
+{
+    run_sequence(NULL, 0x12345678u);
+}
+
+static void test_relocating_sequence(void)
+{
+    run_sequence(&tracked, 0xABCDEF01u);
+}
+
+static void test_sustained_growth_and_drain(void)
+{
+    cds_vector_t* vector = create(sizeof(int), &tracked);
+    for (int i = 0; i < 65537; ++i) {
+        ASSERT_OK(cds_vector_push_back(vector, &i));
+    }
+    TEST_ASSERT_TRUE(moves > 0);
+    size_t capacity = cds_vector_capacity(vector);
+    for (int i = 65536; i >= 0; --i) {
+        const int* last = cds_vector_const_at(vector, i);
+        TEST_ASSERT_NOT_NULL(last);
+        TEST_ASSERT_EQUAL_INT(i, *last);
+        ASSERT_OK(cds_vector_pop_back(vector));
+        TEST_ASSERT_NULL(cds_vector_at(vector, i));
+    }
+    TEST_ASSERT_EQUAL(capacity, cds_vector_capacity(vector));
+    ASSERT_BOUNDS(cds_vector_pop_back(vector));
+    ASSERT_OK(cds_vector_destroy(vector));
+}
+
+static void test_pointer_elements_are_shallow_copies(void)
+{
+    cds_vector_t* vector = create(sizeof(int*), NULL);
+    int number = 7;
+    int* pointer = &number;
+    ASSERT_OK(cds_vector_push_back(vector, &pointer));
+    pointer = NULL;
+    ASSERT_OK(cds_vector_push_back(vector, &pointer));
+    TEST_ASSERT_NULL(*(int**)cds_vector_at(vector, 1));
+    int* borrowed = *(int**)cds_vector_at(vector, 0);
+    TEST_ASSERT_EQUAL_PTR(&number, borrowed);
+    ASSERT_OK(cds_vector_destroy(vector));
+    TEST_ASSERT_EQUAL_INT(7, *borrowed);
+}
+
+static void test_empty_destroy_retry(void)
+{
+    cds_vector_t* vector = create(sizeof(int), &tracked);
+    fail_release = 1;
+    ASSERT_INVALID(cds_vector_destroy(vector));
+    TEST_ASSERT_EQUAL_UINT(1, live);
+    ASSERT_OK(cds_vector_destroy(vector));
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_sustained_growth_and_drain);
+    RUN_TEST(test_pointer_elements_are_shallow_copies);
+    RUN_TEST(test_empty_destroy_retry);
+    RUN_TEST(test_null_queries);
+    RUN_TEST(test_null_mutations);
+    RUN_TEST(test_zero_width);
+    RUN_TEST(test_empty_vector);
+    RUN_TEST(test_null_values);
+    RUN_TEST(test_invalid_indices);
+    RUN_TEST(test_reserved_addresses_stay_stable);
+    RUN_TEST(test_views_and_set_share_storage);
+    RUN_TEST(test_resize_clears_reused_bytes);
+    RUN_TEST(test_insert_every_internal_source_and_position);
+    RUN_TEST(test_odd_width_elements);
+    RUN_TEST(test_large_aligned_elements);
+    RUN_TEST(test_overflow_preserves_storage);
+    RUN_TEST(test_metadata_allocation_failure);
+    RUN_TEST(test_first_push_allocation_failures);
+    RUN_TEST(test_failed_growth_is_atomic);
+    RUN_TEST(test_destroy_retry_at_each_release);
+    RUN_TEST(test_arena_exhaustion);
+    RUN_TEST(test_heap_sequence);
+    RUN_TEST(test_relocating_sequence);
+    return UNITY_END();
+}

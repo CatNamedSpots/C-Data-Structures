@@ -35,6 +35,7 @@ add_library(cds STATIC
     src/core/memory/arena.c
     src/core/storage/buffer.c
     src/core/storage/array.c
+    src/core/storage/vector.c
     src/core/storage/span.c
 )
 
